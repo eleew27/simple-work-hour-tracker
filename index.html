@@ -55,6 +55,9 @@ summary::-webkit-details-marker{display:none}
 .sh{display:flex;justify-content:space-between;font-size:16px;text-transform:capitalize}
 .sh b{font-variant-numeric:tabular-nums;text-transform:none}
 .dl{margin-top:8px}
+.dd>summary.day{border-top:1px solid var(--bd)}
+.sub2{padding-left:12px;border-left:2px solid var(--ac2);margin:0 0 6px 4px}
+.sub2 .day{font-size:14px}
 .stale{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:13px;color:var(--wa);margin:-8px 0 14px;text-align:center}
 .stale input,textarea{font:inherit;font-size:16px;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
 textarea{width:100%;font-size:14px}
@@ -144,7 +147,7 @@ function act(a){
   }
   save();dirty=true;render();
 }
-let dirty=true,lastSig=null,editI=null;const openM=new Set();
+let dirty=true,lastSig=null,editI=null;const openM=new Set(),openD=new Set();
 function vis(p,t){return t>0?Math.max(p,2):0}
 function sameDay(t,n){return new Date(t).toDateString()==new Date(n).toDateString()}
 function del(i){S.sessions.splice(i,1);save();dirty=true;render()}
@@ -184,10 +187,10 @@ function importCsv(txt){
   });
   save();dirty=true;render();return n;
 }
-function dayEl(o,now){
+function dayEl(o,now,hideDate){
   const el=document.createElement("div");el.className="day";
   const dt=new Date(o.s.start).toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"});
-  el.innerHTML='<div>'+dt+'<small>'+fmtClock(o.s.start)+' → '+fmtClock(o.s.end)+(o.s.manual?' · manuel':'')+'</small></div><div><b>'+fmtH(worked(o.s,now))+'</b><button class="x ed" aria-label="Modifier">✎</button><button class="x dx" aria-label="Supprimer">✕</button></div>';
+  el.innerHTML='<div>'+(hideDate?fmtClock(o.s.start)+' → '+fmtClock(o.s.end):dt)+'<small>'+(hideDate?(o.s.manual?'manuel':''):fmtClock(o.s.start)+' → '+fmtClock(o.s.end)+(o.s.manual?' · manuel':''))+'</small></div><div><b>'+fmtH(worked(o.s,now))+'</b><button class="x ed" aria-label="Modifier">✎</button><button class="x dx" aria-label="Supprimer">✕</button></div>';
   el.querySelector(".ed").onclick=()=>edit(o.i);
   const dx=el.querySelector(".dx");let armed=false;
   dx.onclick=()=>{if(!armed){armed=true;dx.textContent="Sûr ?";dx.style.color="var(--rd)";setTimeout(()=>{armed=false;dx.textContent="✕";dx.style.color=""},3000)}else del(o.i)};
@@ -214,7 +217,21 @@ function renderHist(){
     gr.innerHTML='<span class="sub">Objectif du mois (h)</span><span><input class="gin" type="text" inputmode="decimal" value="'+String(G).replace(".",",")+'"> <button class="mini">OK</button></span>';
     gr.querySelector("button").onclick=()=>{const v=parseGoal(gr.querySelector("input").value);if(!v)return toast("Indique un nombre d’heures valide.");setGoal(k,v);toast("Objectif : "+String(v).replace(".",",")+" h")};
     dl.appendChild(gr);
-    if(arr.length)arr.forEach(o=>dl.appendChild(dayEl(o,now)));else dl.insertAdjacentHTML("beforeend",'<div class="empty">Aucune journée.</div>');
+    if(arr.length){
+      const days={};
+      arr.forEach(o=>{const k2=ymd(new Date(o.s.start));(days[k2]=days[k2]||[]).push(o)});
+      Object.keys(days).sort().reverse().forEach(dk=>{
+        const list=days[dk].sort((a,b)=>a.s.start-b.s.start);
+        const dtot=list.reduce((t,o)=>t+worked(o.s,now),0);
+        const dd=document.createElement("details");dd.className="dd";dd.open=openD.has(dk);
+        const lbl=new Date(list[0].s.start).toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"});
+        dd.innerHTML='<summary class="day"><div>'+lbl+'<small>'+list.length+' enregistrement'+(list.length>1?'s':'')+'</small></div><b>'+fmtH(dtot)+' ›</b></summary><div class="sub2"></div>';
+        const sb=dd.querySelector(".sub2");
+        list.forEach(o=>sb.appendChild(dayEl(o,now,true)));
+        dd.addEventListener("toggle",()=>{dd.open?openD.add(dk):openD.delete(dk)});
+        dl.appendChild(dd);
+      });
+    }else dl.insertAdjacentHTML("beforeend",'<div class="empty">Aucune journée.</div>');
     det.addEventListener("toggle",()=>{det.open?openM.add(k):openM.delete(k)});
     box.appendChild(det);
   });
